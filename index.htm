@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ Word Shooter</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* 스타일 시트는 기존과 동일하게 유지됩니다 */
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#010810;
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:center; min-height:100vh;
+    font-family:'Noto Sans KR',sans-serif;
+    overflow:hidden;
+  }
+  #title {
+    font-family:'Orbitron',monospace; font-size:20px; letter-spacing:7px;
+    color:#00f5ff; margin-bottom:8px;
+    text-shadow:0 0 14px #00f5ff, 0 0 40px #00f5ff55;
+    animation:pulseGlow 2.5s ease-in-out infinite;
+  }
+  #hud {
+    display:flex; align-items:center; justify-content:space-between;
+    width:460px; padding:7px 14px; margin-bottom:4px;
+    background:rgba(0,245,255,0.04); border:1px solid rgba(0,245,255,0.12);
+    border-radius:7px; font-family:'Orbitron',monospace;
+  }
+  .hud-label { font-size:9px; color:#5a8a9a; letter-spacing:2px; }
+  .hud-val   { font-size:15px; color:#39ff14; margin-left:6px; }
+  #level-bar-wrap { display:flex; align-items:center; gap:6px; }
+  #lv-num { font-size:13px; color:#ffdd00; }
+  #level-bar { width:80px; height:5px; background:#0a1a2a; border-radius:3px; overflow:hidden; }
+  #level-fill { height:100%; width:0%; background:#ffdd00; box-shadow:0 0 6px #ffdd00; border-radius:3px; transition:width 0.35s; }
+  #combo-val { font-size:13px; color:#aaa; transition:color 0.2s,font-size 0.2s; }
+  #lives-wrap { display:flex; gap:5px; }
+  .life-icon { font-size:15px; color:#00f5ff; text-shadow:0 0 8px #00f5ff; transition:all 0.3s; }
+  .life-icon.dead { color:#1a2a3a; text-shadow:none; }
+
+  #canvas-wrap { position:relative; }
+  canvas { display:block; border:1px solid rgba(0,245,255,0.18); border-radius:9px;
+    box-shadow:0 0 50px rgba(0,245,255,0.07),0 0 100px rgba(0,0,0,0.85); cursor:default; }
+
+  .screen {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    background:rgba(2,11,24,0.9); border-radius:9px;
+  }
+  .screen.hidden { display:none; }
+  .screen-title { font-family:'Orbitron',monospace; letter-spacing:6px; margin-bottom:6px; }
+  .desc { font-size:13px; color:#7aacbd; line-height:2.4; text-align:center;
+    max-width:380px; margin-bottom:28px; }
+  .desc span.y { color:#ffdd00; } .desc span.g { color:#39ff14; }
+  .btn {
+    background:transparent; padding:13px 50px; font-size:13px; cursor:pointer;
+    font-family:'Orbitron',monospace; letter-spacing:4px; border-radius:5px;
+    transition:all 0.2s;
+  }
+  #btn-start { border:2px solid #00f5ff; color:#00f5ff;
+    box-shadow:0 0 28px #00f5ff44; text-shadow:0 0 10px #00f5ff; }
+  #btn-start:hover { background:rgba(0,245,255,0.1); }
+  #btn-retry { border:2px solid #ff2244; color:#ff2244;
+    box-shadow:0 0 28px #ff224444; }
+  #btn-retry:hover { background:rgba(255,34,68,0.1); }
+  #final-score { font-family:'Orbitron',monospace; font-size:48px; font-weight:700;
+    color:#ffdd00; text-shadow:0 0 24px #ffdd00; margin-bottom:8px; }
+  #final-lv    { font-family:'Orbitron',monospace; font-size:11px; color:#00f5ff;
+    letter-spacing:3px; margin-bottom:26px; }
+
+  #toast {
+    position:absolute; top:38%; left:50%; transform:translate(-50%,-50%);
+    font-family:'Orbitron',monospace; font-size:18px; font-weight:700;
+    color:#ffdd00; text-shadow:0 0 20px #ffdd00, 0 0 40px #ff8800;
+    pointer-events:none; white-space:nowrap; opacity:0;
+    transition:opacity 0.15s;
+  }
+
+  #answers {
+    display:flex; gap:8px; margin-top:10px;
+    width:460px; justify-content:center; flex-wrap:wrap;
+  }
+  .ans-btn {
+    background:rgba(0,245,255,0.04);
+    border:2px solid rgba(0,245,255,0.25);
+    color:#d0eeff; padding:9px 0; width:106px;
+    font-family:'Noto Sans KR','Courier New',monospace; font-size:15px;
+    border-radius:7px; cursor:pointer; transition:all 0.14s;
+    text-shadow:0 0 6px rgba(0,245,255,0.4);
+    box-shadow:0 0 0 transparent;
+    letter-spacing:1px;
+    display:none;
+    word-break:keep-all; line-height:1.35;
+  }
+  .ans-btn:hover { background:rgba(0,245,255,0.12);
+    border-color:#00f5ff; box-shadow:0 0 14px rgba(0,245,255,0.25); color:#fff; }
+  .ans-btn.correct { background:rgba(57,255,20,0.18) !important;
+    border-color:#39ff14 !important; color:#39ff14 !important;
+    box-shadow:0 0 20px rgba(57,255,20,0.4) !important; }
+  .ans-btn.wrong { background:rgba(255,34,68,0.18) !important;
+    border-color:#ff2244 !important; color:#ff2244 !important; }
+
+  #hint-area {
+    margin-top:6px; font-size:11px; color:#1e3850;
+    font-family:monospace; letter-spacing:1px; text-align:center;
+  }
+
+  #mode-wrap {
+    display:flex; align-items:center; justify-content:center;
+    gap:0; margin-bottom:4px;
+  }
+  .mode-btn {
+    background:transparent;
+    border:2px solid rgba(0,245,255,0.25);
+    color:rgba(0,245,255,0.45);
+    font-family:'Orbitron',monospace; font-size:10px;
+    padding:6px 18px; cursor:pointer;
+    letter-spacing:2px; transition:all 0.18s;
+  }
+  .mode-btn:first-child { border-radius:6px 0 0 6px; border-right:none; }
+  .mode-btn:last-child  { border-radius:0 6px 6px 0; border-left:1px solid rgba(0,245,255,0.25); }
+  .mode-btn.active {
+    background:rgba(0,245,255,0.13);
+    color:#00f5ff;
+    border-color:#00f5ff;
+    text-shadow:0 0 10px #00f5ff;
+    box-shadow:0 0 16px rgba(0,245,255,0.2);
+  }
+
+  @keyframes pulseGlow {
+    0%,100%{text-shadow:0 0 12px #00f5ff,0 0 30px #00f5ff44;}
+    50%{text-shadow:0 0 22px #00f5ff,0 0 50px #00f5ff66;}
+  }
+  @keyframes toastPop {
+    0%{opacity:1;transform:translate(-50%,-50%) scale(1.1);}
+    80%{opacity:1;}
+    100%{opacity:0;transform:translate(-50%,-130%) scale(0.9);}
+  }
+</style>
+</head>
+<body>
+
+<div id="title">⚡ WORD SHOOTER ⚡</div>
+
+<div id="hud">
+  <span class="hud-label">SCORE<span class="hud-val" id="score-val">0</span></span>
+  <div id="level-bar-wrap">
+    <span class="hud-label">LV</span>
+    <span id="lv-num">1</span>
+    <div id="level-bar"><div id="level-fill"></div></div>
+  </div>
+  <span class="hud-label">COMBO<span id="combo-val">×0</span></span>
+  <div id="lives-wrap">
+    <span class="life-icon" id="life0">✈</span>
+    <span class="life-icon" id="life1">✈</span>
+    <span class="life-icon" id="life2">✈</span>
+  </div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="c" width="460" height="520"></canvas>
+  <div id="toast"></div>
+
+  <div class="screen" id="screen-start">
+    <div class="screen-title" style="font-size:42px;color:#00f5ff;text-shadow:0 0 40px #00f5ff">SENTENCE</div>
+    <div class="screen-title" style="font-size:42px;color:#39ff14;text-shadow:0 0 40px #39ff14;margin-bottom:28px">SHOOTER</div>
+    <div class="desc">
+      🛸 적 비행기에 <span class="y" id="desc-question">한국어 문장</span>이 표시됩니다<br>
+      🎯 하단의 보기에서 <span class="g" id="desc-answer">정확한 영어 뜻</span>을 클릭!<br>
+      💥 오답 클릭 시 콤보가 끊깁니다<br>
+      🔥 연속 정답으로 콤보 보너스 점수 획득!
+    </div>
+    <button class="btn" id="btn-start">▶ START</button>
+  </div>
+
+  <div class="screen hidden" id="screen-over">
+    <div class="screen-title" style="font-size:34px;color:#ff2244;text-shadow:0 0 30px #ff2244;letter-spacing:5px;margin-bottom:22px">GAME OVER</div>
+    <span style="font-family:'Orbitron',monospace;font-size:11px;color:#5a8a9a;letter-spacing:3px">FINAL SCORE</span>
+    <div id="final-score">0</div>
+    <div id="final-lv">LEVEL 1 REACHED</div>
+    <button class="btn" id="btn-retry">▶ RETRY</button>
+  </div>
+</div>
+
+<div id="mode-wrap">
+  <button class="mode-btn active" id="btn-ko2en">한→영</button>
+  <button class="mode-btn" id="btn-en2ko">영→한</button>
+</div>
+
+<div id="answers">
+  <button class="ans-btn" id="ans0"></button>
+  <button class="ans-btn" id="ans1"></button>
+  <button class="ans-btn" id="ans2"></button>
+  <button class="ans-btn" id="ans3"></button>
+</div>
+
+<div id="hint-area">정답 버튼 클릭 → 해당 단어의 적기 격추 &nbsp;·&nbsp; 오답 클릭 시 콤보 초기화</div>
+
+<script>
+const VOCAB = [
+{ko: "당신은 십 대로서 NGO와 함께 일할 수 있습니다.", en: "You can work with NGOs as a teenager."},
+{ko: "그것은 사회 문제에 대해 배우고 세상을 더 좋게 만드는 훌륭한 방법입니다.", en: "It is a great way to learn about social issues and make the world better."},
+{ko: "관심이 있으신가요? 그렇다면 아래의 인호의 블로그를 읽어 보세요.", en: "Are you interested? Then, read Inho’s blog below."},
+{ko: "나는 제주도에서 자랐고, 그래서 돌고래를 볼 기회가 많았습니다.", en: "I grew up in Jeju-do, so I had many chances to see dolphins."},
+{ko: "그러다 나는 많은 돌고래가 위험에 처해 있다는 것을 알게 되었습니다.", en: "Then, I learned that many dolphins are in danger."},
+{ko: "어떤 돌고래들은 심지어 멸종 위기에 처해 있습니다.", en: "Some are even endangered."},
+{ko: "나는 내가 무엇인가를 해야 한다고 생각했습니다.", en: "I thought I should do something."},
+{ko: "그래서 인터넷을 검색했고 NGO인 '돌고래 연인들'을 찾아냈습니다.", en: "So, I searched the Internet and found an NGO, Dolphin Lovers."},
+{ko: "그곳은 해변 청소와 돌고래 돕기와 같은 다양한 활동을 합니다.", en: "It does various activities such as cleaning up beaches and helping dolphins."},
+{ko: "고민 끝에 나는 오늘 그곳에 가입했습니다.", en: "After some thought, I joined it today."},
+{ko: "많은 돌고래가 플라스틱 쓰레기와 그물 때문에 병들거나 죽기 때문에, 해변을 청소하는 것은 중요합니다.", en: "Many dolphins get sick or even die because of plastic waste and fishing nets, so cleaning up beaches is important."},
+{ko: "오늘 해변 청소 파티가 있었고, 나는 그곳에 참여했습니다.", en: "There was a beach cleanup party today, and I took part in it."},
+{ko: "해변을 청소하는 것은 쉽지 않았지만, 나는 즐거웠습니다.", en: "Cleaning up the beach was not easy, but I enjoyed it."},
+{ko: "오, 그곳에서 수미 이모를 뵈었습니다.", en: "Oh, I saw Aunt Sumi there."},
+{ko: "그녀 역시 '돌고래 연인들'의 회원입니다. 정말 좁은 세상이네요!", en: "She is also a member of Dolphin Lovers. What a small world!"},
+{ko: "오늘 한라와 올레가 바다로 돌아갔습니다.", en: "Today, Halla and Olle went back to the sea."},
+{ko: "작은 기념식이 있었고, '돌고래 연인들'의 모든 회원이 그곳에 있었습니다.", en: "There was a small ceremony, and all the members of Dolphin Lovers were there."},
+{ko: "기념식은 우리를 꽤 감동하게 했습니다.", en: "The ceremony made us quite emotional."},
+{ko: "사실, 나는 눈물을 조금 흘렸습니다.", en: "In fact, I cried a little."},
+{ko: "이제 더 이상 한라와 올레를 볼 수 없습니다!", en: "Now I cannot see Halla and Olle anymore!"},
+{ko: "하지만 동시에 나는 매우 행복했습니다.", en: "However, I was very happy at the same time."},
+{ko: "수족관에서의 10년이라는 힘든 생활 끝에, 이제 온 바다가 그들의 집입니다.", en: "After 10 years of hard life in an aquarium, now all the sea is their home."},
+{ko: "“자유롭고 행복하게 영원히 살렴!” 나는 소리치며 그들에게 작별의 손을 흔들었습니다.", en: "“Live freely and happily ever after!” I shouted and waved goodbye to them."},
+{ko: "문자 메시지를 보내는 것은 요즘 많은 사람들, 특히 십 대들에게 주요한 소통 방식입니다.", en: "Texting is the main way of communication for many people these days, especially for teenagers."},
+{ko: "문자를 통해 어떻게 더 잘 소통할 수 있는지 알고 싶으신가요? 여기 몇 가지 유용한 팁이 있습니다.", en: "Do you want to know how you can communicate better through texting? Here are some useful tips."},
+{ko: "당신은 당신이 누구와 이야기하고 있는지 알아야 합니다.", en: "You need to know who you are talking to."},
+{ko: "헨리는 방금 자신의 어머니에게 다음과 같은 문자 메시지를 보냈습니다.", en: "Henry just sent the following text message to his mother."},
+{ko: "엄마, 조금만 더 기다려 주세요. BRT(곧 가요).", en: "Mom, I want you to wait just a little longer. BRT."},
+{ko: "헨리의 어머니가 BRT를 정확하게 이해하셨을까요? 아마 아닐 것입니다.", en: "Do you think Henry’s mother correctly understood BRT? Probably not."},
+{ko: "친구들에게 문자를 보낼 때는 BRT, JK, 또는 LOL과 같은 표현을 사용할 수 있습니다.", en: "You can use expressions like BRT (be right there), JK (just kidding), or LOL (laughing out loud) when you text your friends."},
+{ko: "하지만 선생님이나 부모님께 문자를 보낼 때는 그런 표현들에 주의하세요.", en: "However, be careful with such expressions when you text your teachers or parents."},
+{ko: "그들 중 일부는 그런 표현들의 의미를 모를 수도 있다는 점을 이해해야 합니다.", en: "You need to understand that some of them may not know the meanings of such expressions."},
+{ko: "사람들이 이모티콘을 다르게 사용한다는 것을 이해해야 합니다.", en: "You need to understand that people use emojis differently."},
+{ko: "어제 지수는 남동생 지후에게 생일 선물을 주었습니다. 나중에 그녀는 다음과 같은 문자 메시지를 받았습니다.", en: "Yesterday, Jisu gave a birthday gift to her little brother Jihoo. Later, she got the following text message."},
+{ko: "- 선물 정말 마음에 들었어. 정말 고마워. :)", en: "- I loved your gift. Thanks a lot. :)"},
+{ko: "“웃는 얼굴이 하나뿐이라고? 내 선물이 마음에 들지 않았나 보네,”라고 지수는 생각했습니다.", en: "“Only one smiling face? I guess he didn’t like my gift,” Jisu thought."},
+{ko: "누군가와 대화할 때, 우리는 단어뿐만 아니라 얼굴 표정과 몸짓 언어도 사용합니다.", en: "When we talk with someone, we use not only words but also facial expressions and body language."},
+{ko: "문자 메시지에서는 대신 이모티콘을 사용합니다.", en: "In texting, we use emojis instead."},
+{ko: "때때로 :) 와 같은 작은 이모티콘 하나가 많은 단어보다 더 큰 의미를 전달할 수 있습니다.", en: "Sometimes, a little emoji like :) can speak louder than many words."},
+{ko: "문제는 모든 사람이 이모티콘을 같은 방식으로 사용하지 않는다는 것입니다.", en: "The problem is that not everybody uses emojis in the same way."},
+{ko: "어떤 사람들은 그것들을 많이 쓰는 것을 좋아하고, 어떤 사람들은 그렇지 않습니다.", en: "Some people like to use them a lot, and some don’t."},
+{ko: "게다가, 같은 이모티콘이라도 사람마다 다른 의미를 가질 수 있습니다.", en: "In addition, the same emojis can mean different things to different people."},
+{ko: "때로는 전화를 걸 필요가 있습니다.", en: "Sometimes, you need to pick up the phone."},
+{ko: "에이미는 방금 그녀의 가장 친한 친구인 나리로부터 다음과 같은 문자 메시지를 받았습니다.", en: "Amy just got the following text message from her best friend Nari."},
+{ko: "너 정말 내 뒷담화했니? 나한테 사과하면 좋겠어.", en: "Did you really talk behind my back? I want you to apologize to me."},
+{ko: "에이미는 나리에게 문자를 보내 상황을 설명하고 싶었지만, 다시 생각했습니다.", en: "Amy wanted to text Nari and explain the situation, but she thought again."},
+{ko: "“음, 이건 문자로 하기엔 너무 과해,”라고 그녀는 혼잣말을 하고 나리에게 전화를 걸었습니다.", en: "“Well, this is too much for a text,” she said to herself and called Nari."},
+{ko: "문자 메시지는 일상적인 상황에서는 괜찮지만, 때로는 전화를 걸어야 합니다.", en: "Texting is okay for casual situations, but sometimes, you need to pick up the phone."},
+{ko: "문자를 보낼 때는 오해가 쉽게 생길 수 있기 때문입니다.", en: "This is because misunderstandings can easily happen when you text."},
+{ko: "친구와 민감한 문제에 대해 이야기해야 하나요? 그렇다면 문자를 보내지 마세요. 대신 전화하세요.", en: "Do you need to talk about sensitive issues with your friends? Then, don’t text them. Call them instead."},
+{ko: "오늘 오후, 나는 제주도의 한 수족관에 있는 두 마리의 돌고래인 한라와 올레를 위한 훈련 수업에 참여했습니다.", en: "This afternoon, I took part in a training class for Halla and Olle, two dolphins in an aquarium in Jeju-do."},
+{ko: "'돌고래 연인들'의 최근 프로젝트는 그들을 바다로 돌려보내는 것입니다.", en: "The latest project of Dolphin Lovers is to return them to the sea."},
+{ko: "이를 위해 한라와 올레는 먼저 몇 가지 기술을 배워야 합니다.", en: "For this, Halla and Olle first need to learn some skills."},
+{ko: "그들은 야생에서 살아남기 위해 그것들이 필요할 것입니다.", en: "They will need them to survive in the wild."},
+{ko: "나는 정말로 그 프로젝트의 일원이 되고 싶었습니다. 운 좋게도 기회를 얻었습니다.", en: "I really wanted to be part of the project. Luckily, I got the chance."},
+{ko: "오늘 훈련 수업에서 단지 심부름만 했을 뿐이지만, 그 경험은 나를 무척 설레게 했습니다.", en: "I just ran some errands in the training class today, but the experience made me so excited."}
+];
+
+let gameMode = 'ko2en';
+
+document.getElementById('btn-ko2en').addEventListener('click', () => setMode('ko2en'));
+document.getElementById('btn-en2ko').addEventListener('click', () => setMode('en2ko'));
+
+function setMode(m) {
+  gameMode = m;
+  document.getElementById('btn-ko2en').classList.toggle('active', m === 'ko2en');
+  document.getElementById('btn-en2ko').classList.toggle('active', m === 'en2ko');
+  document.getElementById('desc-question').textContent = m === 'ko2en' ? '한국어 문장' : '영어 문장';
+  document.getElementById('desc-answer').textContent   = m === 'ko2en' ? '정확한 영어 뜻' : '정확한 한국어 뜻';
+}
+
+const W=460, H=520;
+const C={bg:"#020b18",cyan:"#00f5ff",green:"#39ff14",
+  red:"#ff2244",yellow:"#ffdd00",orange:"#ff8800",pink:"#ff44cc",white:"#ddf0ff"};
+
+let actx=null;
+function ac(){if(!actx)try{actx=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}return actx;}
+function playShot(){
+  const a=ac();if(!a)return;
+  const o=a.createOscillator(),g=a.createGain();
+  o.connect(g);g.connect(a.destination);
+  o.frequency.setValueAtTime(1400,a.currentTime);
+  o.frequency.exponentialRampToValueAtTime(350,a.currentTime+0.09);
+  g.gain.setValueAtTime(0.18,a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.09);
+  o.start();o.stop(a.currentTime+0.09);
+}
+function playBoom(){
+  const a=ac();if(!a)return;
+  const n=a.createBuffer(1,Math.floor(a.sampleRate*0.22),a.sampleRate);
+  const d=n.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**1.5;
+  const s=a.createBufferSource(),g=a.createGain(),f=a.createBiquadFilter();
+  f.type="lowpass";f.frequency.value=280;
+  s.buffer=n;s.connect(f);f.connect(g);g.connect(a.destination);
+  g.gain.value=0.45;s.start();
+}
+function playWrong(){
+  const a=ac();if(!a)return;
+  const o=a.createOscillator(),g=a.createGain();
+  o.connect(g);g.connect(a.destination);
+  o.type="sawtooth";
+  o.frequency.setValueAtTime(160,a.currentTime);
+  o.frequency.exponentialRampToValueAtTime(55,a.currentTime+0.28);
+  g.gain.setValueAtTime(0.22,a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.28);
+  o.start();o.stop(a.currentTime+0.28);
+}
+function playMiss(){
+  const a=ac();if(!a)return;
+  const o=a.createOscillator(),g=a.createGain();
+  o.connect(g);g.connect(a.destination);
+  o.type="square";
+  o.frequency.setValueAtTime(130,a.currentTime);
+  g.gain.setValueAtTime(0.3,a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.35);
+  o.start();o.stop(a.currentTime+0.35);
+}
+
+const canvas=document.getElementById("c");
+const ctx=canvas.getContext("2d");
+
+function drawBg(stars){
+  ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle="rgba(0,200,255,0.022)";ctx.lineWidth=1;
+  for(let x=0;x<W;x+=55){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=55){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  stars.forEach(s=>{
+    ctx.globalAlpha=0.35+0.65*(0.5+0.5*Math.sin(Date.now()/1200*s.tw));
+    ctx.fillStyle="#ffffff";ctx.fillRect(s.x,s.y,s.sz,s.sz);
+  });
+  ctx.globalAlpha=1;
+}
+
+function drawScanVignette(){
+  for(let y=0;y<H;y+=3){ctx.fillStyle="rgba(0,0,0,0.07)";ctx.fillRect(0,y,W,1);}
+  const vg=ctx.createRadialGradient(W/2,H/2,H*0.28,W/2,H/2,H*0.82);
+  vg.addColorStop(0,"transparent");vg.addColorStop(1,"rgba(0,0,0,0.55)");
+  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+}
+
+function drawPlayer(x,y,thrust){
+  ctx.save();
+  const ga=0.5+0.5*thrust;
+  ctx.shadowColor=C.green;ctx.shadowBlur=18*ga;
+  ctx.fillStyle=C.green;ctx.globalAlpha=ga;
+  ctx.fillRect(x-2,y+13,4,8);
+  ctx.globalAlpha=1;
+  ctx.shadowColor=C.cyan;ctx.shadowBlur=16;ctx.fillStyle=C.cyan;
+  ctx.fillRect(x-3,y-16,6,28);
+  ctx.fillRect(x-22,y-3,44,7);
+  ctx.fillRect(x-7,y+8,4,10);ctx.fillRect(x+3,y+8,4,10);
+  ctx.fillRect(x-24,y-2,4,9);ctx.fillRect(x+20,y-2,4,9);
+  ctx.fillStyle="#002233";ctx.shadowBlur=0;
+  ctx.fillRect(x-2,y-13,5,8);
+  ctx.restore();
+}
+
+/** * 수정된 drawEnemy 함수
+ * 긴 문장을 자동으로 줄바꿈하여 표시합니다.
+ */
+function drawEnemy(e, targetId) {
+  const {x, y, word, id} = e;
+  const isTarget = id === targetId;
+  const col = isTarget ? C.yellow : C.red;
+  
+  ctx.save();
+  // 비행기 그리기
+  ctx.shadowColor = col; ctx.shadowBlur = isTarget ? 22 : 10; ctx.fillStyle = col;
+  ctx.fillRect(x - 3, y - 10, 6, 26);
+  ctx.fillRect(x - 20, y + 2, 40, 7);
+  ctx.fillRect(x - 7, y - 18, 4, 10); ctx.fillRect(x + 3, y - 18, 4, 10);
+  ctx.fillRect(x - 22, y + 2, 4, 8); ctx.fillRect(x + 18, y + 2, 4, 8);
+  ctx.fillStyle = "#2a0000"; ctx.shadowBlur = 0; ctx.fillRect(x - 2, y + 8, 5, 8);
+  ctx.fillStyle = C.orange; ctx.shadowColor = C.orange; ctx.shadowBlur = 10;
+  ctx.fillRect(x - 2, y - 13, 4, 5);
+
+  // 텍스트 줄바꿈 로직
+  const displayText = gameMode === 'ko2en' ? word.ko : word.en;
+  ctx.font = `bold 14px 'Noto Sans KR'`;
+  
+  const maxWidth = 200; // 문장이 이 너비를 넘으면 줄바꿈
+  const words = displayText.split(' ');
+  let lines = [];
+  let currentLine = words[0];
+
+  for (let i = 1; i < words.length; i++) {
+    let testLine = currentLine + ' ' + words[i];
+    if (ctx.measureText(testLine).width > maxWidth) {
+      lines.push(currentLine);
+      currentLine = words[i];
+    } else {
+      currentLine = testLine;
+    }
+  }
+  lines.push(currentLine);
+
+  const lineHeight = 20; // 줄 간격
+  const padding = 10;
+  // 가장 긴 줄의 길이를 기준으로 박스 너비 결정
+  const textWidths = lines.map(l => ctx.measureText(l).width);
+  const rectWidth = Math.max(...textWidths) + 20;
+  const rectHeight = (lines.length * lineHeight) + 10;
+  
+  const tx = x - rectWidth / 2;
+  const ty = y + 23;
+
+  // 배경 박스
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(2, 11, 24, 0.95)";
+  ctx.beginPath();
+  ctx.roundRect(tx, ty, rectWidth, rectHeight, 6);
+  ctx.fill();
+  
+  ctx.strokeStyle = isTarget ? C.yellow : `${C.red}88`;
+  ctx.lineWidth = isTarget ? 2 : 1;
+  ctx.stroke();
+
+  // 텍스트 그리기
+  ctx.fillStyle = isTarget ? C.yellow : C.white;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  lines.forEach((line, index) => {
+    ctx.fillText(line, x, ty + 8 + (index * lineHeight));
+  });
+  
+  ctx.restore();
+}
+
+function drawBullet(b){
+  ctx.save();
+  ctx.shadowColor=C.green;ctx.shadowBlur=14;ctx.fillStyle="#c0ffc0";
+  ctx.fillRect(b.x-2,b.y-12,4,18);
+  ctx.fillStyle="#ffffff";ctx.fillRect(b.x-1,b.y-10,2,14);
+  ctx.restore();
+}
+
+function drawParticles(pts){
+  pts.forEach(p=>{
+    ctx.save();ctx.globalAlpha=p.a;ctx.fillStyle=p.col;
+    ctx.shadowColor=p.col;ctx.shadowBlur=8;
+    ctx.fillRect(p.x-p.sz/2,p.y-p.sz/2,p.sz,p.sz);
+    ctx.restore();
+  });
+}
+
+let G={};
+function newGame(){
+  G={
+    enemies:[],bullets:[],particles:[],
+    stars:Array.from({length:130},()=>({
+      x:Math.random()*W,y:Math.random()*H,
+      sz:Math.random()<0.25?2:1,
+      spd:Math.random()*0.45+0.08,
+      tw:Math.random()*3+0.5,
+    })),
+    playerX:W/2,playerTX:W/2,
+    score:0,lives:3,level:1,combo:0,
+    lastSpawn:-9999,nextId:0,usedSet:new Set(),
+    spawnMs:3200,enemySpd:0.5,maxEnemies:3,
+    shake:0,flash:0,flashCol:"255,40,40",thrustTimer:0,
+    playing:false,
+    choices:[],
+    targetId:null,
+  };
+}
+
+function pickWord(){
+  if(G.usedSet.size>=VOCAB.length)G.usedSet.clear();
+  let i;do{i=Math.floor(Math.random()*VOCAB.length);}while(G.usedSet.has(i));
+  G.usedSet.add(i);return VOCAB[i];
+}
+
+function boom(x,y){
+  const cols=[C.red,C.orange,C.yellow,"#ffffff",C.pink];
+  for(let i=0;i<30;i++){
+    const ang=Math.random()*Math.PI*2,spd=Math.random()*5.5+1;
+    G.particles.push({x,y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd-1,
+      sz:Math.random()*7+2,col:cols[i%5],a:1,dec:Math.random()*0.028+0.018});
+  }
+  G.shake=9;G.flash=0.55;G.flashCol="255,150,30";
+}
+
+function refreshChoices(){
+  if(!G.enemies.length){hideAnswers();return;}
+  const focused=G.enemies.reduce((a,b)=>b.y>a.y?b:a);
+  G.targetId=focused.id;
+  const correct=focused.word;
+  const pool=[];
+  G.enemies.forEach(e=>{if(e.id!==focused.id)pool.push(e.word);});
+  const correctAns = gameMode === 'ko2en' ? correct.en : correct.ko;
+  const allAns=new Set([correctAns,...pool.map(w=> gameMode==='ko2en'?w.en:w.ko)]);
+  while(pool.length<3){
+    const v=VOCAB[Math.floor(Math.random()*VOCAB.length)];
+    const vAns = gameMode==='ko2en'?v.en:v.ko;
+    if(!allAns.has(vAns)){pool.push(v);allAns.add(vAns);}
+  }
+  const distractors=pool.slice(0,3);
+  const opts=[correct,...distractors].sort(()=>Math.random()-0.5);
+  G.choices=opts.map(w=> gameMode==='ko2en'?w.en:w.ko);
+  renderAnswers(correctAns);
+}
+
+function renderAnswers(correctAns){
+  const btns=document.querySelectorAll('.ans-btn');
+  btns.forEach((b,i)=>{
+    b.textContent=G.choices[i]||"";
+    b.style.display=G.choices[i]?"block":"none";
+    b.className="ans-btn";
+    b.style.fontSize = gameMode==='en2ko' ? '12px' : '14px';
+    b.dataset.correct=G.choices[i]===correctAns?"1":"0";
+  });
+}
+
+function hideAnswers(){
+  document.querySelectorAll('.ans-btn').forEach(b=>{b.style.display="none";});
+}
+
+document.querySelectorAll('.ans-btn').forEach(b=>{
+  b.addEventListener('click',()=>{
+    if(!G.playing)return;
+    const isCorrect=b.dataset.correct==="1";
+    if(isCorrect){
+      b.classList.add('correct');
+      const tgt=G.enemies.find(e=>e.id===G.targetId);
+      if(tgt){
+        G.bullets.push({id:G.nextId++,x:G.playerX,y:H-52,tid:tgt.id});
+        G.playerTX=tgt.x;G.thrustTimer=14;
+        playShot();
+      }
+      setTimeout(refreshChoices,200);
+    } else {
+      b.classList.add('wrong');
+      G.combo=0;updateCombo();
+      G.flash=0.6;G.flashCol="255,30,30";G.shake=8;
+      playWrong();
+      setTimeout(()=>b.classList.remove('wrong'),350);
+    }
+  });
+});
+
+function updateScore(){document.getElementById('score-val').textContent=G.score;}
+function updateLives(){
+  for(let i=0;i<3;i++)document.getElementById('life'+i).className='life-icon'+(i<G.lives?'':' dead');
+}
+function updateCombo(){
+  const el=document.getElementById('combo-val');
+  el.textContent='×'+G.combo;
+}
+function updateLevel(){
+  document.getElementById('lv-num').textContent=G.level;
+  const pct=Math.min(100,(G.score%200)/2);
+  document.getElementById('level-fill').style.width=pct+'%';
+}
+
+let toastTimer=null;
+function showToast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.style.opacity=1;
+  el.style.animation='none';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    el.style.animation='toastPop 1.2s ease-out forwards';
+  }));
+}
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));
+  if(id)document.getElementById(id).classList.remove('hidden');
+}
+document.getElementById('btn-start').addEventListener('click',startGame);
+document.getElementById('btn-retry').addEventListener('click',startGame);
+
+function startGame(){
+  newGame();G.playing=true;
+  showScreen(null);
+  updateScore();updateLives();updateLevel();updateCombo();
+  hideAnswers();
+}
+function endGame(){
+  G.playing=false;
+  hideAnswers();
+  document.getElementById('final-score').textContent=G.score;
+  document.getElementById('final-lv').textContent='LEVEL '+G.level+' REACHED';
+  showScreen('screen-over');
+}
+
+let lastTs=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  const dt=ts-lastTs;lastTs=ts;
+  G.stars.forEach(s=>{s.y+=s.spd;if(s.y>H){s.y=-2;s.x=Math.random()*W;}});
+  drawBg(G.stars);
+  if(!G.playing){ drawPlayer(W/2,H-52,0.3); drawScanVignette(); return; }
+  G.shake*=0.72;G.flash=Math.max(0,G.flash-0.036);
+  if(G.thrustTimer>0)G.thrustTimer--;
+  ctx.save();
+  if(G.shake>0.5)ctx.translate((Math.random()-.5)*G.shake,(Math.random()-.5)*G.shake);
+  if(G.flash>0.01){ ctx.fillStyle=`rgba(${G.flashCol},${G.flash*0.38})`; ctx.fillRect(0,0,W,H); }
+  const gap=Math.max(1100,G.spawnMs);
+  if(ts-G.lastSpawn>gap && G.enemies.length<G.maxEnemies){
+    let ex,tries=0;
+    do{ex=Math.random()*(W-160)+80;tries++;}
+    while(tries<12&&G.enemies.some(e=>Math.abs(e.x-ex)<110));
+    G.enemies.push({
+      id:G.nextId++,x:ex,y:-60,
+      word:pickWord(),
+      spd:G.enemySpd+(Math.random()-.5)*0.15,
+      wobble:Math.random()*Math.PI*2,
+      ws:(Math.random()-.5)*0.025,
+    });
+    G.lastSpawn=ts;
+    refreshChoices();
+  }
+  const lost=new Set();
+  G.enemies=G.enemies.map(e=>{
+    e.y+=e.spd;e.wobble+=e.ws;
+    e.x+=Math.sin(e.wobble)*0.55;
+    e.x=Math.max(60,Math.min(W-60,e.x));
+    if(e.y>H+65){
+      lost.add(e.id);
+      G.lives=Math.max(0,G.lives-1);G.combo=0;
+      G.flash=0.65;G.flashCol="255,30,30";G.shake=14;
+      playMiss();updateLives();updateCombo();
+      if(G.lives<=0)endGame();
+    }
+    return e;
+  }).filter(e=>!lost.has(e.id));
+  if(lost.size)refreshChoices();
+  const hits=new Set();
+  G.bullets=G.bullets.filter(b=>{
+    const tgt=G.enemies.find(e=>e.id===b.tid);
+    if(!tgt)return false;
+    const dx=tgt.x-b.x,dy=tgt.y-b.y,dist=Math.hypot(dx,dy);
+    if(dist<18){hits.add(b.tid);return false;}
+    b.x+=(dx/dist)*15;b.y+=(dy/dist)*15;
+    return true;
+  });
+  hits.forEach(eid=>{
+    const e=G.enemies.find(x=>x.id===eid);
+    if(!e)return;
+    boom(e.x,e.y);playBoom();
+    G.combo++;
+    const pts=10+(G.combo-1)*5;G.score+=pts;
+    updateScore();updateCombo();
+    if(G.combo>=3)showToast(`🔥 COMBO ×${G.combo}!`);
+    const nlv=Math.floor(G.score/200)+1;
+    if(nlv>G.level){
+      G.level=nlv;G.enemySpd+=0.1;
+      G.spawnMs=Math.max(1100,G.spawnMs-160);
+      G.maxEnemies=Math.min(6,G.maxEnemies+1);
+      updateLevel();showToast(`🚀 LEVEL ${G.level}!`);
+    } else updateLevel();
+  });
+  G.enemies=G.enemies.filter(e=>!hits.has(e.id));
+  if(hits.size)refreshChoices();
+  G.particles=G.particles.filter(p=>{
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.13;
+    p.a-=p.dec;p.sz=Math.max(0.3,p.sz-0.04);
+    return p.a>0;
+  });
+  G.playerX+=(G.playerTX-G.playerX)*0.08;
+  drawParticles(G.particles);
+  G.enemies.forEach(e=>drawEnemy(e,G.targetId));
+  G.bullets.forEach(b=>drawBullet(b));
+  drawPlayer(G.playerX,H-52,G.thrustTimer>0?1:0.3);
+  ctx.restore();
+  drawScanVignette();
+  if(G.targetId!==null&&!G.enemies.find(e=>e.id===G.targetId)){ refreshChoices(); }
+}
+newGame();
+showScreen('screen-start');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
